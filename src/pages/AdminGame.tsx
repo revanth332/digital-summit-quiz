@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 // import { useSocket } from '../context/SocketContext';
-import { Play, Pause, SkipForward, Users, Timer, Ban, User , MedalIcon } from 'lucide-react';
+import { Play, Pause, SkipForward, Users, Timer, Ban, User , MedalIcon, HelpCircle, Layers } from 'lucide-react';
 import { Question, useGameStore,Player } from '../store/gameStore';
 import QuestionList from '../components/QuestionList';
 import { SocketContext } from '../context/SocketContext';
@@ -197,7 +197,24 @@ export default function AdminGame() {
               <div className="flex flex-col row-span-2 md:row-span-1 md:flex-row md:justify-between items-start gap-4">
                 <div className=''>
                   <h1 className="text-2xl font-bold text-miracle-darkBlue">Quiz Control Panel</h1>
-                  <p className="text-miracle-darkGrey">Quiz ID: {gameId}</p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <p className="text-xs sm:text-sm text-miracle-darkGrey">
+                      Quiz ID: <span className="font-semibold text-miracle-darkBlue">{gameId}</span>
+                    </p>
+                    <span className="text-gray-300">•</span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-miracle-darkBlue border border-blue-200">
+                      <HelpCircle className="w-3.5 h-3.5 text-[#00aae7]" />
+                      {questions.length > 0 ? (
+                        isGameStarted && gameStatus !== "finished" ? (
+                          <>Question {Math.min(countRef.current + 1, questions.length)} of {questions.length}</>
+                        ) : (
+                          <>{questions.length} Questions</>
+                        )
+                      ) : (
+                        <>0 Questions</>
+                      )}
+                    </span>
+                  </div>
                   
                   
                  <ToppersModal ToppersButtonRef={ToppersButtonRef} />
