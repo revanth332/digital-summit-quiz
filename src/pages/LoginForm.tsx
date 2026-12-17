@@ -491,7 +491,7 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
         )}
 
         <div className="mt-6 sm:mt-8 text-center text-[10px] xs:text-xs sm:text-sm text-gray-600">
-          &copy; 2024 Miracle Software Systems, Inc.
+          &copy; {new Date().getFullYear()} Miracle Software Systems, Inc.
         </div>
       </div>
     </div>
