@@ -7,9 +7,11 @@ import express from "express";
 import multer from "multer";
 import cors from "cors";
 import axios from "axios";
-import dotenv from 'dotenv'
+import dotenv from 'dotenv';
 import bodyParser from 'body-parser';
-import path from 'path'
+import path from 'path';
+import fs from 'fs';
+import CryptoJS from "crypto-js";
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
@@ -43,70 +45,88 @@ io.on("connection", (socket) => {
   console.log("User connected:", socket.id);
 
   socket.on("create-game", ({ gameId, questions }) => {
+    let game = quizzes.get(gameId);
+    if (!game) {
+      game = {
+        host: socket.id,
+        players: new Map(),
+        questions: questions || [],
+        currentQuestion: 0,
+        status: "waiting",
+        timer: null,
+        timerVal: 20,
+      };
+      quizzes.set(gameId, game);
+    } else {
+      game.host = socket.id;
+      game.questions = questions || [];
+      game.currentQuestion = 0;
+      game.status = "waiting";
+      game.timerVal = 20;
+      if (game.timer) {
+        clearInterval(game.timer);
+        game.timer = null;
+      }
+    }
+    socket.join(gameId);
+    console.log(`Game created/updated: ${gameId}, current players: ${game.players.size}`);
+  });
+
+  socket.on("create", ({ gameId }, callback) => {
+    console.log("create room request:", gameId);
+    if (quizzes.has(gameId)) {
+      callback({ success: false, error: "Quiz Id already exists" });
+      return;
+    }
+
     quizzes.set(gameId, {
       host: socket.id,
       players: new Map(),
-      questions: questions || [],
+      questions: [],
       currentQuestion: 0,
       status: "waiting",
       timer: null,
       timerVal: 20,
     });
     socket.join(gameId);
-    console.log(`Game created: ${gameId}`);
-    // console.log(quizzes);
+    console.log(`Room registered in memory: ${gameId}`);
+    callback({ success: true });
   });
 
-  socket.on("create", ({gameId}, callback) => {
-    console.log(quizzes,gameId)
-    if(quizzes.has(gameId)){
-      callback({ success: false, error: "Quiz Id already exists" });
-      return;
+  socket.on("verify-room", (quizId, callback) => {
+    if (quizzes.has(quizId)) {
+      callback({ success: true });
+    } else {
+      callback({ success: false });
     }
+  });
 
-    callback({ success: true })
-  })
-
-  socket.on("verify-room",(quizId,callback) => {
-    if(quizzes.has(quizId)){
-      callback({ success: true})
-    }
-    else{
-      callback({success:false})
-    }
-  })
-
-  socket.on("question-status",({gameId, currentQuestion},callback) => {
+  socket.on("question-status", ({ gameId, currentQuestion }, callback) => {
     const game = quizzes.get(gameId);
-    console.log(game)
     if (!game) {
       callback({ success: false, error: "Quiz not found" });
       return;
     }
     const totalPlayers = game.players.size;
-    
-    
     const question = game.questions[game.currentQuestion];
-    console.log(totalPlayers,question,question.id,currentQuestion.id)
-    if(question.id === currentQuestion.id){
-      callback({success: true,question : question, totalPlayers : totalPlayers})
+    if (question && question.id === currentQuestion.id) {
+      callback({ success: true, question: question, totalPlayers: totalPlayers });
       return;
     }
-  })
+    callback({ success: false, error: "Question mismatch" });
+  });
 
-  socket.on("getAnswerIndex",({gameId, currentQuestion}) => {
-    console.log("reveal")
+  socket.on("getAnswerIndex", ({ gameId, currentQuestion }) => {
     const game = quizzes.get(gameId);
+    if (!game) return;
 
     const question = game.questions[game.currentQuestion];
-    console.log(question,currentQuestion);
-    if(question.id === currentQuestion.id){
-      io.emit("getAnswerIndex",gameId,question.correctAnswer)
-      return;
+    if (question && question.id === currentQuestion.id) {
+      io.to(gameId).emit("getAnswerIndex", gameId, question.correctAnswer);
     }
-  })
+  });
 
-  socket.on("join-game", ({ gameId, playerId,playerName,email }, callback) => {
+  socket.on("join-game", ({ gameId, playerId, playerName, email }, callback) => {
     const game = quizzes.get(gameId);
 
     if (!game) {
@@ -114,74 +134,88 @@ io.on("connection", (socket) => {
       return;
     }
 
-    if (game.players.has(playerId)) {
+    const pId = Number(playerId);
+    if (game.players.has(pId) || game.players.has(playerId)) {
       callback({ success: false, error: "Username already exists" });
       return;
     }
 
-    game.players.set(playerId, {
-      userId : playerId,
+    const playerData = {
+      userId: pId,
       name: playerName,
-      email : email,
+      email: email,
       score: 0,
-    });
-    // console.log(game.players.size())
+    };
 
+    game.players.set(pId, playerData);
     socket.join(gameId);
-    io.emit("player-joined", {
-      userId : playerId,
-      name: playerName,
-      email : email,
-      score: 0,
-    },gameId);
 
+    io.to(gameId).emit("player-joined", playerData, gameId);
     callback({ success: true });
   });
 
-  socket.on("status",({gameId,playerId},callback) => {
-    // console.log("status called",gameId,quizzes)
-    if(quizzes.has(gameId)){
-      // console.log("status called")
+  socket.on("status", ({ gameId, playerId }, callback) => {
+    if (quizzes.has(gameId)) {
       const quiz = quizzes.get(gameId);
-      if(quiz.players.has(Number(playerId))){
+      const player = quiz.players.get(Number(playerId)) || quiz.players.get(playerId) || quiz.players.get(String(playerId));
+      if (player) {
         const playerArray = Array.from(quiz.players.values());
-
-        // Sort players based on their scores in descending order
         const sortedPlayers = playerArray.sort((a, b) => b.score - a.score);
-        const playerIndex = sortedPlayers.findIndex((player,index) => player.userId == playerId)
-        console.log(playerIndex)
-        callback({success:true,player:{score : sortedPlayers[playerIndex].score,rank : playerIndex+1}})
-      }
-      else{
-        console.log("player not found")
+        const playerIndex = sortedPlayers.findIndex((p) => String(p.userId) === String(playerId));
+        callback({
+          success: true,
+          player: {
+            score: sortedPlayers[playerIndex]?.score ?? player.score,
+            rank: playerIndex !== -1 ? playerIndex + 1 : 1,
+          },
+        });
+        return;
       }
     }
-    else{
-      console.log("quizId not found")
-    }
-  })
+    callback({ success: false, error: "Quiz or player not found" });
+  });
 
   socket.on("game-action", ({ gameId, action }) => {
-    console.log(gameId,action)
+    console.log("Game action:", gameId, action);
     const game = quizzes.get(gameId);
     if (!game) return;
+
     switch (action) {
       case "start":
-        game.status = "playing";
-        io.emit("game-started",gameId);
-        startQuestion(gameId, "start");
+        if (game.status === "paused") {
+          game.status = "playing";
+          io.to(gameId).emit("game-started", gameId);
+          if (game.timer) clearInterval(game.timer);
+          let timeLeft = game.timerVal;
+          game.timer = setInterval(() => {
+            if (timeLeft > 0) {
+              timeLeft--;
+              game.timerVal = timeLeft;
+              io.to(gameId).emit("timer", timeLeft, gameId);
+            }
+            if (timeLeft <= 0) {
+              clearInterval(game.timer);
+              game.timer = null;
+            }
+          }, 1000);
+        } else {
+          game.status = "playing";
+          io.to(gameId).emit("game-started", gameId);
+          startQuestion(gameId, "start");
+        }
         break;
       case "pause":
         game.status = "paused";
-        console.log("pause");
-        if (game.timer) clearInterval(game.timer);
-        io.emit("game-paused",gameId);
+        if (game.timer) {
+          clearInterval(game.timer);
+          game.timer = null;
+        }
+        io.to(gameId).emit("game-paused", gameId);
         break;
       case "next":
-        console.log("called")
         game.currentQuestion++;
         if (game.currentQuestion < game.questions.length) {
-          io.emit("game-started",gameId);
+          io.to(gameId).emit("game-started", gameId);
           game.timerVal = 20;
           startQuestion(gameId, "next");
         } else {
@@ -189,33 +223,38 @@ io.on("connection", (socket) => {
         }
         break;
       case "end":
-        io.emit("end",gameId);
-        saveToExcel(game,gameId);
-        quizzes.delete(gameId);
-        console.log("after deleting",quizzes.get(gameId));
+        endGame(gameId);
         break;
     }
   });
 
-  socket.on("submit-answer", ({ gameId, questionId, answer,playerId,timeLeft }) => {
-    console.log("answer recieved",playerId);
+  socket.on("submit-answer", ({ gameId, questionId, answer, playerId }) => {
     const game = quizzes.get(gameId);
     if (!game || game.status !== "playing") return;
-    const player = game.players.get(Number(playerId));
-    console.log(player)
+
+    const player = game.players.get(Number(playerId)) || game.players.get(playerId) || game.players.get(String(playerId));
     if (!player) return;
 
     const question = game.questions[game.currentQuestion];
-    console.log(question.id, questionId);
-    if (question.id !== questionId) return;
-    console.log(answer, question);
-    game.questions[game.currentQuestion]["options"] = question.options.map(option => option.id === answer ? {...option,count : option.count+1} : option);
+    if (!question || question.id !== questionId) return;
+
+    if (!player.answeredQuestions) {
+      player.answeredQuestions = new Set();
+    }
+    if (player.answeredQuestions.has(questionId)) return;
+    player.answeredQuestions.add(questionId);
+
+    game.questions[game.currentQuestion].options = question.options.map((option) =>
+      option.id === answer ? { ...option, count: option.count + 1 } : option
+    );
+
     if (answer === question.correctAnswer) {
-      player.score += (timeLeft * 10);
-      io.emit("score-update", {
+      const serverScore = Math.max(0, game.timerVal) * 10;
+      player.score += serverScore;
+      io.to(gameId).emit("score-update", {
         playerId: playerId,
         newScore: player.score,
-      },gameId);
+      }, gameId);
     }
   });
 
@@ -231,7 +270,6 @@ io.on("connection", (socket) => {
 
 async function saveToExcel(quiz,quizId) {
   const participants = Array.from(quiz.players.values());
-  console.log(participants)
   const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxtBL-r33P2hdxjg7SnefuLt-Mk7Eg5NGTabMn-AfHQ8gTS0WkN_mcQpOMXaffyDo42/exec"
   
   try {
@@ -251,19 +289,26 @@ function startQuestion(gameId, type) {
   const game = quizzes.get(gameId);
   if (!game) return;
   const question = game.questions[game.currentQuestion];
-  const isFinalQuestion = game.currentQuestion === game.questions.length-1;
-  io.emit("question", question, game.timerVal, type, isFinalQuestion,gameId);
+  const isFinalQuestion = game.currentQuestion === game.questions.length - 1;
+
+  if (game.timer) {
+    clearInterval(game.timer);
+    game.timer = null;
+  }
+
+  game.timerVal = 20;
+  io.to(gameId).emit("question", question, game.timerVal, type, isFinalQuestion, gameId);
 
   let timeLeft = game.timerVal;
-  if (game.timer) clearInterval(game.timer);
-
   game.timer = setInterval(() => {
-    if (timeLeft > 0) timeLeft--;
-    game.timerVal = timeLeft;
-    io.emit("timer", timeLeft,gameId);
+    if (timeLeft > 0) {
+      timeLeft--;
+      game.timerVal = timeLeft;
+      io.to(gameId).emit("timer", timeLeft, gameId);
+    }
     if (timeLeft <= 0) {
-
       clearInterval(game.timer);
+      game.timer = null;
     }
   }, 1000);
 }
@@ -273,7 +318,10 @@ function endGame(gameId) {
   if (!game) return;
 
   game.status = "finished";
-  if (game.timer) clearInterval(game.timer);
+  if (game.timer) {
+    clearInterval(game.timer);
+    game.timer = null;
+  }
 
   const results = Array.from(game.players.entries())
     .map(([id, player]) => ({
@@ -283,13 +331,20 @@ function endGame(gameId) {
     }))
     .sort((a, b) => b.score - a.score);
 
+  io.to(gameId).emit("end", gameId);
   io.to(gameId).emit("game-ended", { results });
-  quizzes.delete(gameId);
+  saveToExcel(game, gameId);
+
+  // Retain game state for 60 seconds so finishing players can query status before teardown
+  setTimeout(() => {
+    quizzes.delete(gameId);
+    console.log(`Game ${gameId} cleaned up from memory`);
+  }, 60000);
 }
 
 // New API endpoint to upload and convert Excel to JSON
 app.post("/api/upload-excel", upload.single("file"), (req, res) => {
-  console.log("uploaded")
+  console.log("uploaded");
   try {
     if (!req.file) {
       return res.status(400).json({ error: "No file uploaded" });
@@ -298,17 +353,28 @@ app.post("/api/upload-excel", upload.single("file"), (req, res) => {
       return res.status(400).json({ error: "No gameId uploaded" });
     }
     const workbook = xlsx.readFile(req.file.path);
+    // Safely remove the temp file after reading into memory
+    try {
+      fs.unlinkSync(req.file.path);
+    } catch (err) {
+      console.error("Error deleting uploaded temp file:", err);
+    }
+
     const sheets = workbook.SheetNames;
 
     const allData = sheets.flatMap((sheetName) =>
       xlsx.utils.sheet_to_json(workbook.Sheets[sheetName])
     );
-    console.log(allData);
     const allDataNew = allData.map((item) => {
       return {
         id: item.Id,
         question: item.Question,
-        options: [{id : 0,content : item.Option1,count : 0}, {id : 1,content : item.Option2,count : 0}, {id : 2,content : item.Option3,count : 0}, {id : 3,content : item.Option4,count : 0}],
+        options: [
+          { id: 0, content: item.Option1, count: 0 },
+          { id: 1, content: item.Option2, count: 0 },
+          { id: 2, content: item.Option3, count: 0 },
+          { id: 3, content: item.Option4, count: 0 },
+        ],
         correctAnswer: item.Answer - 1, // Adjust answer to zero-based index
       };
     });
@@ -327,10 +393,8 @@ app.get("/api/qna", (req, res) => {
     return res.status(400).json({ error: "No gameId uploaded" });
   }
   // const quiz = quizData[req.query.gameId];
-  console.log(quizzes)
   const quiz = quizzes.get(req.query.quizId)
   if(quiz){
-    console.log(quiz)
     res.json(quiz.questions);
   }
   if (!quiz) {
@@ -339,12 +403,59 @@ app.get("/api/qna", (req, res) => {
 
 });
 
+app.post("/api/hubble-login", async (req, res) => {
+  try {
+    const { username, password } = req.body;
+    if (!username || !password) {
+      return res.status(400).json({ message: "Username and password are required" });
+    }
+    const hubbleServerUrl = process.env.HUBBLE_SERVER_URL || process.env.VITE_HUBBLE_SERVER_URL;
+    const hubbleKey = process.env.HUBBLE_KEY || process.env.VITE_HUBBLE_KEY;
+
+    if (!hubbleServerUrl || !hubbleKey) {
+      return res.status(500).json({ message: "Hubble authentication configuration missing on server" });
+    }
+
+    const key = CryptoJS.enc.Utf8.parse(hubbleKey);
+    const iv = CryptoJS.enc.Utf8.parse(hubbleKey);
+    const encryptedLoginId = CryptoJS.AES.encrypt(CryptoJS.enc.Utf8.parse(username), key, {
+      keySize: 128 / 8,
+      iv: iv,
+      mode: CryptoJS.mode.CBC,
+      padding: CryptoJS.pad.Pkcs7,
+    }).toString();
+    const encryptedPassword = CryptoJS.AES.encrypt(CryptoJS.enc.Utf8.parse(password), key, {
+      keySize: 128 / 8,
+      iv: iv,
+      mode: CryptoJS.mode.CBC,
+      padding: CryptoJS.pad.Pkcs7,
+    }).toString();
+
+    const response = await axios.post(
+      `${hubbleServerUrl}/employee/login`,
+      {
+        loginId: encryptedLoginId,
+        password: encryptedPassword,
+      },
+      {
+        headers: { "Content-Type": "application/json" },
+      }
+    );
+
+    return res.status(response.status).json(response.data);
+  } catch (err) {
+    if (err.response) {
+      return res.status(err.response.status).json(err.response.data);
+    }
+    return res.status(500).json({ message: "Hubble login request failed", error: err.message });
+  }
+});
+
 app.get('/push-data', async (req, res) => {
   const quizId = req.query.quizId;
   const quiz = quizzes.get(quizId);
   // const participants = [{name : "revanth",score : 28},{name : "Dharma",score : 78}]
   const participants = Array.from(quiz.players.values());
-  console.log(participants)
   const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw6ydTwmbxRTCdDnhZn___OwHpiIJrDyR2URYMviDNThdbAerUKBC2QyhGJAOFbFC92/exec"
   
 
@@ -362,7 +473,6 @@ app.get('/push-data', async (req, res) => {
   }
 });
 app.get('*', function (req, res) {
-  console.log(__dirname)
   res.sendFile(
     path.join(__dirname, 'dist/index.html')
   );

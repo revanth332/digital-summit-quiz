@@ -206,7 +206,11 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
       (response: { success: boolean; error?: string }) => {
         setIsLoading(false);
         if (response.success) {
-          localStorage.clear();
+          [
+            "gameId", "currentPlayerName", "currentPlayerId", "currentLocalQuestion",
+            "localTimerVaue", "localSelectedAnswer", "localIsAnswerlocked",
+            "localIsLastQuestion", "gameStatus", "gameStarted"
+          ].forEach((key) => localStorage.removeItem(key));
           localStorage.setItem("gameId", cleanRoomCode);
           localStorage.setItem("currentPlayerName", cleanUsername);
           localStorage.setItem("currentPlayerId", playerId.toString());

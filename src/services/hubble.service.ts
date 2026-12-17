@@ -1,6 +1,7 @@
 import axios from "axios";
 import CryptoJS from "crypto-js";
 
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin;
 const HUBBLE_SERVER_URL = import.meta.env.VITE_HUBBLE_SERVER_URL;
 const VITE_HUBBLE_KEY = import.meta.env.VITE_HUBBLE_KEY;
 const AUTH_HEADERS = {
@@ -10,6 +11,7 @@ const AUTH_HEADERS = {
 };
 
 const encryptValue = (value : string) => {
+    if (!VITE_HUBBLE_KEY) return value;
     const key = CryptoJS.enc.Utf8.parse(VITE_HUBBLE_KEY);
     const iv = CryptoJS.enc.Utf8.parse(VITE_HUBBLE_KEY);
     const encrypted = CryptoJS.AES.encrypt(CryptoJS.enc.Utf8.parse(value), key, {
@@ -25,16 +27,28 @@ export default {
   post: {
     authHubbleLogin: async (data : any) => {
       try {
-        const response = await axios.post(`${HUBBLE_SERVER_URL}/employee/login`,
-            {
-                loginId: encryptValue(data.username),
-                password: encryptValue(data.password),
-            },
-            AUTH_HEADERS );
-        // console.log(response)
+        const response = await axios.post(
+          `${SERVER_URL}/api/hubble-login`,
+          {
+            username: data.username,
+            password: data.password,
+          },
+          AUTH_HEADERS
+        );
         return response;
-      } catch (err) {
-        throw err;
+      } catch (proxyErr: any) {
+        if (HUBBLE_SERVER_URL && VITE_HUBBLE_KEY) {
+          const response = await axios.post(
+            `${HUBBLE_SERVER_URL}/employee/login`,
+            {
+              loginId: encryptValue(data.username),
+              password: encryptValue(data.password),
+            },
+            AUTH_HEADERS
+          );
+          return response;
+        }
+        throw proxyErr;
       }
     },
   }

@@ -118,17 +118,16 @@ export default function Controller() {
   useEffect(() => {
     if (!socket) return;
 
-    socket.on('player-joined', (playerData, quizId) => {
-      // console.log(playerData, quizId)
+    const handlePlayerJoined = (playerData: { name: string }, quizId: string) => {
       if (quizId === gameId) {
         toast({
           title: playerData.name + " joined Quiz",
           duration: 2000
-        })
+        });
       }
-    });
+    };
 
-    socket.on("question", (question, timeLeft, type, isFinalQuestion, quizId) => {
+    const handleQuestion = (question: Question, timeLeft: number, type: string, isFinalQuestion: boolean, quizId: string) => {
       if (quizId === gameId) {
         setTotalPlayers(null);
         setAnswerIndex(-1);
@@ -143,69 +142,76 @@ export default function Controller() {
         localStorage.setItem("currentLocalQuestion", JSON.stringify(question));
         setCurrentQuestion(question);
         setTimeLeft(timeLeft);
-        setGameStarted(true)
+        setGameStarted(true);
         localStorage.setItem("gameStarted", "true");
       }
+    };
 
-    });
-
-    socket.on("end", (quizId) => {
-      // console.log(gameId)
+    const handleEnd = (quizId: string) => {
       if (quizId === gameId) {
-        // console.log("ended")
         const localStudents = localStorage.getItem("localStudents");
         if (localStudents) {
-          setStudents(JSON.parse(localStudents))
+          setStudents(JSON.parse(localStudents));
         }
         useGameStore.getState().setGameStatus("finished");
         handleToppers();
-        // localStorage.clear();
-        // navigate("/");
       }
-    });
+    };
 
-    socket.on("timer", (time, quizId) => {
+    const handleTimer = (time: number, quizId: string) => {
       if (quizId === gameId) {
         setTimeLeft(time);
-        localStorage.setItem("localTimerVaue", time + "")
+        localStorage.setItem("localTimerVaue", time + "");
       }
-    });
+    };
 
-    socket.on("game-paused", (quizId) => {
+    const handleGamePaused = (quizId: string) => {
       if (quizId === gameId) {
         useGameStore.getState().setGameStatus("paused");
         localStorage.setItem('gameStatus', "paused");
       }
-    });
-    socket.on("game-started", (quizId) => {
+    };
+
+    const handleGameStarted = (quizId: string) => {
       if (quizId === gameId) {
         useGameStore.getState().setGameStatus("playing");
         localStorage.setItem('gameStatus', "playing");
       }
-    });
+    };
 
-    socket.on("getAnswerIndex", (quizId, answerIndex) => {
-      // console.log("answer get")
+    const handleGetAnswerIndex = (quizId: string, ansIdx: number) => {
       if (quizId === gameId) {
-        // console.log("getted ", answerIndex, quizId, gameId)
-        setAnswerIndex(answerIndex)
+        setAnswerIndex(ansIdx);
       }
-    })
+    };
 
-    socket.on("game-resumed", (quizId) => {
+    const handleGameResumed = (quizId: string) => {
       if (quizId === gameId) {
         useGameStore.getState().setGameStatus("playing");
         localStorage.setItem('gameStatus', "playing");
       }
-    });
+    };
+
+    socket.on('player-joined', handlePlayerJoined);
+    socket.on("question", handleQuestion);
+    socket.on("end", handleEnd);
+    socket.on("timer", handleTimer);
+    socket.on("game-paused", handleGamePaused);
+    socket.on("game-started", handleGameStarted);
+    socket.on("getAnswerIndex", handleGetAnswerIndex);
+    socket.on("game-resumed", handleGameResumed);
 
     return () => {
-      socket.off("question");
-      socket.off("timer");
-      socket.off("game-paused");
-      socket.off("game-resumed");
+      socket.off('player-joined', handlePlayerJoined);
+      socket.off("question", handleQuestion);
+      socket.off("end", handleEnd);
+      socket.off("timer", handleTimer);
+      socket.off("game-paused", handleGamePaused);
+      socket.off("game-started", handleGameStarted);
+      socket.off("getAnswerIndex", handleGetAnswerIndex);
+      socket.off("game-resumed", handleGameResumed);
     };
-  }, [socket]);
+  }, [socket, gameId]);
 
   useEffect(() => {
     if (timeLeft === 0 && currentQuestion) {
@@ -231,7 +237,7 @@ export default function Controller() {
   //   }
   // },[timeLeft])
 
-  const sortedStudents = students && students.sort((a, b) => b.score - a.score)
+  const sortedStudents = students ? [...students].sort((a, b) => b.score - a.score) : [];
 
 
   return (

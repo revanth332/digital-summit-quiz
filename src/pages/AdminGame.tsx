@@ -48,6 +48,7 @@ export default function AdminGame() {
   const questions = useGameStore((state) => state.questions);
   const [timeLeft, setTimeLeft] = useState<number>(20);
   const countRef = useRef<number>(0);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number>(0);
   const [isGameStarted,setIsGameStarted] = useState(false);
   const [runConfetti,setRunConfetti] = useState(false);
   const ToppersButtonRef = useRef<HTMLButtonElement>(null);
@@ -80,7 +81,9 @@ export default function AdminGame() {
       // console.log(useGameStore.getState().students)
     }
     if(localcurrentQuestion){
-      countRef.current = JSON.parse(localcurrentQuestion);
+      const parsed = JSON.parse(localcurrentQuestion);
+      countRef.current = parsed;
+      setCurrentQuestionIndex(parsed);
     }
   },[])
 
@@ -106,7 +109,7 @@ export default function AdminGame() {
   useEffect(() => {
     if (!socket) return;
 
-    socket.on('player-joined', (playerData,quizId) => {
+    socket.on('player-joined', (playerData, quizId) => {
       // console.log(playerData,quizId)
       if(quizId === gameId){
       //   setStudents((current) => {
@@ -114,9 +117,14 @@ export default function AdminGame() {
       //     localStorage.setItem("localStudents",JSON.stringify(newStudents))
       //     return newStudents;
       // });
-      const newStudents = [...students, playerData];
-      localStorage.setItem("localStudents",JSON.stringify(newStudents))
-      useGameStore.getState().setStudents(newStudents);
+        useGameStore.setState((prev) => {
+          const exists = prev.students.some((p) => String(p.userId) === String(playerData.userId));
+          const updated = exists
+            ? prev.students.map((p) => String(p.userId) === String(playerData.userId) ? playerData : p)
+            : [...prev.students, playerData];
+          localStorage.setItem("localStudents", JSON.stringify(updated));
+          return { students: updated };
+        });
       }
     });
 
@@ -127,9 +135,13 @@ export default function AdminGame() {
     socket.on('score-update', ({ playerId, newScore },quizId) => {
       if(quizId === gameId){
       // console.log("updated score")
-      const newStudents = students.map(p => p.userId == playerId ? { ...p, score: newScore} : p)
-      localStorage.setItem("localStudents",JSON.stringify(newStudents))
-      useGameStore.getState().setStudents(newStudents);
+        useGameStore.setState((prev) => {
+          const updated = prev.students.map((p) =>
+            String(p.userId) === String(playerId) ? { ...p, score: newScore } : p
+          );
+          localStorage.setItem("localStudents", JSON.stringify(updated));
+          return { students: updated };
+        });
       
     }
     });
@@ -146,8 +158,9 @@ export default function AdminGame() {
       socket.off('player-joined');
       socket.off('player-left');
       socket.off('score-update');
+      socket.off('timer');
     };
-  }, [socket, gameId, questions,students]);
+  }, [socket, gameId]);
 
   // const sortedStudents = useMemo(() => students.sort((a, b) => b.score - a.score),[students])
   const sortedStudents = [...students].sort((a, b) => b.score - a.score)
@@ -173,13 +186,16 @@ export default function AdminGame() {
         localStorage.setItem("localGameStatus","paused");
         setGameStatus('paused');
         break;
-      case 'next':
-        countRef.current+=1;
-        setGameStatus('playing')
-        localStorage.setItem("localGameStatus","playing");
-        localStorage.setItem("localcurrentQuestion",countRef.current+"");
+      case 'next': {
+        const nextIdx = countRef.current + 1;
+        countRef.current = nextIdx;
+        setCurrentQuestionIndex(nextIdx);
+        setGameStatus('playing');
+        localStorage.setItem("localGameStatus", "playing");
+        localStorage.setItem("localcurrentQuestion", String(nextIdx));
         socket.emit('game-action', { gameId, action: 'next' });
         break;
+      }
       case 'end':
         socket.emit('game-action', { gameId, action: 'end' });
         handleToppers();
@@ -206,7 +222,7 @@ export default function AdminGame() {
                       <HelpCircle className="w-3.5 h-3.5 text-[#00aae7]" />
                       {questions.length > 0 ? (
                         isGameStarted && gameStatus !== "finished" ? (
-                          <>Question {Math.min(countRef.current + 1, questions.length)} of {questions.length}</>
+                          <>Question {Math.min(currentQuestionIndex + 1, questions.length)} of {questions.length}</>
                         ) : (
                           <>{questions.length} Questions</>
                         )

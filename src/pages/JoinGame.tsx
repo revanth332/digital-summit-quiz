@@ -59,7 +59,11 @@ export default function JoinGame() {
       email
     }, (response: { success: boolean, error?: string }) => {
       if (response.success) {
-        localStorage.clear();
+        [
+          "gameId", "currentPlayerName", "currentPlayerId", "currentLocalQuestion",
+          "localTimerVaue", "localSelectedAnswer", "localIsAnswerlocked",
+          "localIsLastQuestion", "gameStatus", "gameStarted"
+        ].forEach((key) => localStorage.removeItem(key));
         localStorage.setItem("gameId", finalRoomCode);
         localStorage.setItem("currentPlayerName", finalUserName);
         localStorage.setItem("currentPlayerId", playerId.toString());
