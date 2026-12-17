@@ -2,7 +2,6 @@ import { useState, useContext } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { jwtDecode } from "jwt-decode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +9,6 @@ import { UserRound, Lock, Eye, EyeOff, Hash, ShieldCheck, UserCheck } from "luci
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { useToast } from "@/hooks/use-toast";
-import hubbleService from "@/services/hubble.service";
 import { useGameStore } from '../store/gameStore';
 import dsLogo from '../assets/Digital_Summit_24_Logo_Dark.svg';
 import { SocketContext } from '../context/SocketContext';
@@ -27,13 +25,6 @@ const userSchema = z.object({
   roomCode: z.string().min(1, "Room Code is required"),
 });
 
-// PRESERVED: Original login schema
-const loginSchema = z.object({
-  username: z.string().min(1, "Username is required"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  rememberMe: z.boolean().optional(),
-});
-
 interface LoginFormProps {
   adminOnly?: boolean;
 }
@@ -44,7 +35,6 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
   const [activeTab, setActiveTab] = useState<"admin" | "user">("admin");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [useLegacyHubble, setUseLegacyHubble] = useState(false);
 
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -58,7 +48,7 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
   } = useForm<z.infer<typeof adminSchema>>({
     resolver: zodResolver(adminSchema),
     defaultValues: {
-      username: "admin",
+      username: "",
       password: "",
     },
   });
@@ -76,69 +66,6 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
     },
   });
 
-  // PRESERVED: Original Hubble login form hook
-  const {
-    register: registerLegacy,
-    handleSubmit: handleLegacySubmit,
-    formState: { errors: legacyErrors },
-  } = useForm<z.infer<typeof loginSchema>>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      username: "",
-      password: "",
-      rememberMe: false,
-    },
-  });
-
-  // PRESERVED: Original Hubble SSO login handler
-  const handleHubbleLogin = async (data: any) => {
-    setIsLoading(true);
-    try {
-      const response = await hubbleService.post.authHubbleLogin(data);
-      if (
-        response.status === 200 &&
-        response.data.message === "Successfully logged in!"
-      ) {
-        const decodedToken: { firstName: string; profilePic: string } = jwtDecode(
-          response.data.token
-        );
-        const firstName = decodedToken.firstName || data.username;
-        const profilePic = decodedToken.profilePic;
-        localStorage.setItem(
-          "userData",
-          JSON.stringify({ username: firstName, profilePic })
-        );
-        toast({
-          title: "Login successful!",
-          description: "You have been successfully logged in.",
-          duration: 2000,
-        });
-        localStorage.setItem("userId", data.username);
-        localStorage.setItem("userName", firstName);
-        useGameStore.getState().setIsAuthenticated(true);
-        navigate("/create");
-      } else {
-        toast({
-          title: "Login failed",
-          description: "Please check your username and password.",
-          variant: "destructive",
-          duration: 2000,
-        });
-      }
-    } catch (error) {
-      console.error("Error during login:", error);
-      toast({
-        title: "An error occurred",
-        description: "Please try again later.",
-        variant: "destructive",
-        duration: 3000,
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 1) Admin Login: username:admin, password:Miracle@123
   const onAdminSubmit = (data: z.infer<typeof adminSchema>) => {
     setIsLoading(true);
     if (data.username === "admin" && data.password === "Miracle@123") {
@@ -252,10 +179,7 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
           <div className="flex rounded-lg bg-gray-100 p-1 mb-6">
             <button
               type="button"
-              onClick={() => {
-                setActiveTab("admin");
-                setUseLegacyHubble(false);
-              }}
+              onClick={() => setActiveTab("admin")}
               className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-semibold rounded-md transition-all ${
                 activeTab === "admin"
                   ? "bg-[#2368A0] text-white shadow-sm"
@@ -267,10 +191,7 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setActiveTab("user");
-                setUseLegacyHubble(false);
-              }}
+              onClick={() => setActiveTab("user")}
               className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-semibold rounded-md transition-all ${
                 activeTab === "user"
                   ? "bg-[#2368A0] text-white shadow-sm"
@@ -284,11 +205,11 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
         )}
 
         <h2 className="text-2xl font-bold text-miracle-darkBlue mb-4 text-center">
-          {activeTab === "admin" ? (useLegacyHubble ? "HUBBLE SSO SIGN IN" : "ADMIN SIGN IN") : "USER QUIZ LOGIN"}
+          {activeTab === "admin" ? "ADMIN SIGN IN" : "USER QUIZ LOGIN"}
         </h2>
 
         {/* ADMIN LOGIN FLOW */}
-        {activeTab === "admin" && !useLegacyHubble && (
+        {activeTab === "admin" && (
           <form onSubmit={handleAdminSubmit(onAdminSubmit)} className="space-y-4">
             <div className="space-y-2 relative">
               <Label htmlFor="admin-username" className="text-sm">
@@ -319,7 +240,7 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
                 <Input
                   id="admin-password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="Miracle@123"
+                  placeholder="Password"
                   className="pl-10 pr-10 text-sm"
                   {...registerAdmin("password")}
                 />
@@ -349,91 +270,6 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
             >
               {isLoading ? "Signing in..." : "Login as Admin"}
             </Button>
-
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={() => setUseLegacyHubble(true)}
-                className="text-xs text-[#2368A0] hover:underline"
-              >
-                Sign in with Hubble SSO
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* PRESERVED: LEGACY HUBBLE SSO ADMIN LOGIN */}
-        {activeTab === "admin" && useLegacyHubble && (
-          <form onSubmit={handleLegacySubmit(handleHubbleLogin)} className="space-y-4">
-            <div className="space-y-2 relative">
-              <Label htmlFor="legacy-username" className="text-sm">
-                Hubble Username
-              </Label>
-              <div className="relative">
-                <UserRound className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  id="legacy-username"
-                  placeholder="Hubble Username"
-                  className="pl-10 text-sm"
-                  {...registerLegacy("username")}
-                />
-              </div>
-              {legacyErrors.username && (
-                <p className="text-red-500 text-xs mt-1">
-                  {legacyErrors.username.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2 relative">
-              <Label htmlFor="legacy-password" className="text-sm">
-                Password
-              </Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  id="legacy-password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password"
-                  className="pl-10 pr-10 text-sm"
-                  {...registerLegacy("password")}
-                />
-                <button
-                  type="button"
-                  onClick={togglePasswordVisibility}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-              {legacyErrors.password && (
-                <p className="text-red-500 text-xs mt-1">
-                  {legacyErrors.password.message}
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              className="w-full bg-[#2368A0] hover:bg-[#2368A0]/90 text-sm py-2 mt-2"
-              disabled={isLoading}
-            >
-              {isLoading ? "Signing in via Hubble..." : "Sign in with Hubble"}
-            </Button>
-
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={() => setUseLegacyHubble(false)}
-                className="text-xs text-[#2368A0] hover:underline"
-              >
-                Back to Standard Admin Login
-              </button>
-            </div>
           </form>
         )}
 

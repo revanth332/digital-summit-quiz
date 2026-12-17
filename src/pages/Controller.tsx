@@ -39,8 +39,9 @@ interface Player2 {
 }
 
 interface Player {
-  name: string,
-  score: number
+  name: string;
+  score: number;
+  userId?: string | number;
 }
 
 export default function Controller() {
@@ -116,13 +117,81 @@ export default function Controller() {
   }, []);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !gameId) return;
 
-    const handlePlayerJoined = (playerData: { name: string }, quizId: string) => {
+    const doRejoin = () => {
+      socket.emit("rejoin-game", { gameId, role: "controller" }, (res: any) => {
+        if (res && res.success) {
+          if (res.gameStatus) {
+            useGameStore.getState().setGameStatus(res.gameStatus);
+            localStorage.setItem("localGameStatus", res.gameStatus);
+            if (res.gameStatus === "playing" || res.gameStatus === "paused") {
+              setGameStarted(true);
+              localStorage.setItem("gameStarted", "true");
+            }
+          }
+          if (res.players) {
+            setStudents(res.players);
+            localStorage.setItem("localStudents", JSON.stringify(res.players));
+          }
+          if (res.currentQuestion) {
+            setCurrentQuestion(res.currentQuestion);
+            localStorage.setItem("currentLocalQuestion", JSON.stringify(res.currentQuestion));
+          }
+          if (typeof res.isFinalQuestion === "boolean") {
+            setIsLastQuestion(res.isFinalQuestion);
+            localStorage.setItem("localIsLastQuestion", JSON.stringify(res.isFinalQuestion));
+          }
+          if (typeof res.timeLeft === "number") {
+            setTimeLeft(res.timeLeft);
+            localStorage.setItem("localTimerVaue", JSON.stringify(res.timeLeft));
+          }
+        }
+      });
+    };
+
+    doRejoin();
+    socket.on("connect", doRejoin);
+
+    const handlePlayerJoined = (playerData: { name: string; userId?: string | number }, quizId: string) => {
       if (quizId === gameId) {
         toast({
           title: playerData.name + " joined Quiz",
           duration: 2000
+        });
+        setStudents((prev) => {
+          const list = prev || [];
+          const exists = list.some(
+            (p) =>
+              (playerData.userId && String(p.userId) === String(playerData.userId)) ||
+              p.name === playerData.name
+          );
+          const updated = exists
+            ? list.map((p) =>
+                (playerData.userId && String(p.userId) === String(playerData.userId)) ||
+                p.name === playerData.name
+                  ? { ...p, ...playerData }
+                  : p
+              )
+            : [...list, playerData as Player];
+          localStorage.setItem("localStudents", JSON.stringify(updated));
+          return updated;
+        });
+      }
+    };
+
+    const handleScoreUpdate = (
+      { playerId, newScore }: { playerId: string | number; newScore: number },
+      quizId?: string
+    ) => {
+      if (!quizId || quizId === gameId) {
+        setStudents((prev) => {
+          if (!prev) return prev;
+          const updated = prev.map((p) =>
+            String(p.userId) === String(playerId) ? { ...p, score: newScore } : p
+          );
+          localStorage.setItem("localStudents", JSON.stringify(updated));
+          return updated;
         });
       }
     };
@@ -193,6 +262,7 @@ export default function Controller() {
     };
 
     socket.on('player-joined', handlePlayerJoined);
+    socket.on('score-update', handleScoreUpdate);
     socket.on("question", handleQuestion);
     socket.on("end", handleEnd);
     socket.on("timer", handleTimer);
@@ -202,7 +272,9 @@ export default function Controller() {
     socket.on("game-resumed", handleGameResumed);
 
     return () => {
+      socket.off("connect", doRejoin);
       socket.off('player-joined', handlePlayerJoined);
+      socket.off('score-update', handleScoreUpdate);
       socket.off("question", handleQuestion);
       socket.off("end", handleEnd);
       socket.off("timer", handleTimer);
@@ -264,7 +336,7 @@ export default function Controller() {
 
             {
               timeLeft > 0 && <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
-                <div className={`bg-miracle-lightBlue h-2.5 rounded-full transition-all duration-1000 ease-linear`} style={{ width: timeLeft * (5) + "%" }} ></div>
+                <div className={`bg-miracle-lightBlue h-2.5 rounded-full transition-all duration-1000 ease-linear`} style={{ width: timeLeft * (10) + "%" }} ></div>
               </div>
             }
           </div>

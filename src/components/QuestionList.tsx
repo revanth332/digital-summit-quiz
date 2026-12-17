@@ -135,7 +135,7 @@ export default function QuestionList({
                   ref={nextBtnRef}
                   onClick={() => {
                     handleGameControl("next");
-                    handleTimeLeft(20);
+                    handleTimeLeft(10);
                   }}
                   className="flex items-center gap-2 bg-[#2368a0] text-[#ffffff] px-3 py-2 rounded-lg hover:bg-[#2368a0]/90 transition-all duration-200 shadow-md"
                 >

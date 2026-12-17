@@ -86,32 +86,75 @@ export default function PlayerGame() {
   }, []);
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !gameId) return;
 
-    socket.emit(
-      "verify-room",
-      gameId,
-      (response: { success: boolean; error?: string }) => {
-        // console.log(response);
-        if (!response.success) {
-          [
-            "gameId", "currentPlayerName", "currentPlayerId", "currentLocalQuestion",
-            "localTimerVaue", "localSelectedAnswer", "localIsAnswerlocked",
-            "localIsLastQuestion", "gameStatus", "gameStarted"
-          ].forEach((key) => localStorage.removeItem(key));
-          navigate("/");
+    const handleRejoin = () => {
+      const storedPlayerId = localStorage.getItem("currentPlayerId") || playerId;
+      socket.emit(
+        "rejoin-game",
+        { gameId, role: "player", playerId: storedPlayerId },
+        (response: {
+          success: boolean;
+          error?: string;
+          gameStatus?: "waiting" | "playing" | "paused" | "finished";
+          currentQuestion?: Question;
+          isFinalQuestion?: boolean;
+          timeLeft?: number;
+          player?: { score: number; rank: number; answeredCurrentQuestion?: boolean };
+        }) => {
+          if (!response || !response.success) {
+            [
+              "gameId", "currentPlayerName", "currentPlayerId", "currentLocalQuestion",
+              "localTimerVaue", "localSelectedAnswer", "localIsAnswerlocked",
+              "localIsLastQuestion", "gameStatus", "gameStarted"
+            ].forEach((key) => localStorage.removeItem(key));
+            navigate("/");
+            return;
+          }
+
+          if (response.gameStatus) {
+            useGameStore.getState().setGameStatus(response.gameStatus);
+            localStorage.setItem("gameStatus", response.gameStatus);
+            if (response.gameStatus === "playing" || response.gameStatus === "paused") {
+              setGameStarted(true);
+              localStorage.setItem("gameStarted", "true");
+            }
+          }
+          if (response.currentQuestion) {
+            setCurrentQuestion(response.currentQuestion);
+            localStorage.setItem("currentLocalQuestion", JSON.stringify(response.currentQuestion));
+          }
+          if (typeof response.isFinalQuestion === "boolean") {
+            setIsLastQuestion(response.isFinalQuestion);
+            localStorage.setItem("localIsLastQuestion", JSON.stringify(response.isFinalQuestion));
+          }
+          if (typeof response.timeLeft === "number") {
+            setTimeLeft(response.timeLeft);
+            localStorage.setItem("localTimerVaue", String(response.timeLeft));
+          }
+          if (response.player) {
+            setPlayerStatus({
+              score: response.player.score,
+              rank: response.player.rank,
+            });
+            if (response.player.answeredCurrentQuestion) {
+              setIsAnswerLocked(true);
+              localStorage.setItem("localIsAnswerlocked", "true");
+            }
+          }
         }
-      }
-    );
+      );
+    };
+
+    handleRejoin();
+    socket.on("connect", handleRejoin);
 
     const handleQuestion = (question: Question, timeLeft: number, type: string, isFinalQuestion: boolean, quizId: string) => {
       if (quizId === gameId) {
-        if (type === "next") {
-          localStorage.setItem("localSelectedAnswer", "null");
-          localStorage.setItem("localIsAnswerlocked", "false");
-          setSelectedAnswer(null);
-          setIsAnswerLocked(false);
-        }
+        localStorage.setItem("localSelectedAnswer", "null");
+        localStorage.setItem("localIsAnswerlocked", "false");
+        setSelectedAnswer(null);
+        setIsAnswerLocked(false);
         localStorage.setItem(
           "currentLocalQuestion",
           JSON.stringify(question)
@@ -167,39 +210,65 @@ export default function PlayerGame() {
       }
     };
 
+    const handleScoreUpdate = (
+      data?: { playerId: string | number; newScore: number },
+      quizId?: string
+    ) => {
+      if (quizId && quizId !== gameId) return;
+      const storedPlayerId = localStorage.getItem("currentPlayerId") || playerId;
+      if (data && String(data.playerId) === String(storedPlayerId)) {
+        setPlayerStatus((prev) => ({
+          score: data.newScore,
+          rank: prev?.rank ?? 1,
+        }));
+      }
+      if (storedPlayerId) {
+        socket?.emit(
+          "status",
+          { gameId, playerId: storedPlayerId },
+          (response: { success: boolean; player: Player }) => {
+            if (response?.success && response.player) {
+              setPlayerStatus(response.player);
+            }
+          }
+        );
+      }
+    };
+
     socket.on("question", handleQuestion);
     socket.on("end", handleEnd);
     socket.on("timer", handleTimer);
     socket.on("game-paused", handleGamePaused);
     socket.on("game-started", handleGameStarted);
     socket.on("game-resumed", handleGameResumed);
+    socket.on("score-update", handleScoreUpdate);
 
     return () => {
+      socket.off("connect", handleRejoin);
       socket.off("question", handleQuestion);
       socket.off("end", handleEnd);
       socket.off("timer", handleTimer);
       socket.off("game-paused", handleGamePaused);
       socket.off("game-started", handleGameStarted);
       socket.off("game-resumed", handleGameResumed);
+      socket.off("score-update", handleScoreUpdate);
     };
   }, [socket, gameId]);
 
   useEffect(() => {
     if (timeLeft === 0 && isLastQuestion) {
-      // console.log("status", gameId);
-      if(playerId){
+      const activePlayerId = localStorage.getItem("currentPlayerId") || playerId;
+      if (activePlayerId) {
         socket?.emit(
           "status",
-          { gameId, playerId: playerId },
+          { gameId, playerId: activePlayerId },
           (response: { success: boolean; player: Player }) => {
-            if (response.success) {
-              // console.log(response);
+            if (response?.success && response?.player) {
               setPlayerStatus(response.player);
             }
           }
         );
       }
-
     }
   }, [timeLeft]);
 
@@ -212,12 +281,13 @@ export default function PlayerGame() {
 
     setSelectedAnswer(answerIndex);
     setIsAnswerLocked(true);
+    const activePlayerId = localStorage.getItem("currentPlayerId") || playerId;
     socket &&
       socket.emit("submit-answer", {
         gameId,
         questionId: currentQuestion?.id,
         answer: answerIndex,
-        playerId: playerId,
+        playerId: activePlayerId,
         timeLeft: timeLeft,
       });
   };
@@ -250,7 +320,7 @@ export default function PlayerGame() {
               <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
                 <div
                   className={`bg-miracle-lightBlue h-2.5 rounded-full transition-all duration-1000 ease-linear`}
-                  style={{ width: timeLeft * (5) + "%" }}
+                  style={{ width: timeLeft * (10) + "%" }}
                 ></div>
               </div>
             )}

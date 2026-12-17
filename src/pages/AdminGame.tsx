@@ -46,7 +46,7 @@ export default function AdminGame() {
   const gameStatus = useGameStore((state) => state.gameStatus);
   const setGameStatus = useGameStore((state) => state.setGameStatus);
   const questions = useGameStore((state) => state.questions);
-  const [timeLeft, setTimeLeft] = useState<number>(20);
+  const [timeLeft, setTimeLeft] = useState<number>(10);
   const countRef = useRef<number>(0);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number>(0);
   const [isGameStarted,setIsGameStarted] = useState(false);
@@ -107,34 +107,61 @@ export default function AdminGame() {
   // },[timeLeft])
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !gameId) return;
 
-    socket.on('player-joined', (playerData, quizId) => {
-      // console.log(playerData,quizId)
-      if(quizId === gameId){
-      //   setStudents((current) => {
-      //     const newStudents = [...current, playerData];
-      //     localStorage.setItem("localStudents",JSON.stringify(newStudents))
-      //     return newStudents;
-      // });
+    const handleRejoin = () => {
+      socket.emit("rejoin-game", { gameId, role: "admin" }, (res: any) => {
+        if (res && res.success) {
+          if (res.gameStatus) {
+            useGameStore.getState().setGameStatus(res.gameStatus);
+            localStorage.setItem("localGameStatus", res.gameStatus);
+            if (res.gameStatus === "playing" || res.gameStatus === "paused") {
+              setIsGameStarted(true);
+              localStorage.setItem("localIsGameStarted", "true");
+            }
+          }
+          if (res.players) {
+            useGameStore.getState().setStudents(res.players);
+            localStorage.setItem("localStudents", JSON.stringify(res.players));
+          }
+          if (res.questions && res.questions.length > 0) {
+            useGameStore.getState().setQuestions(res.questions);
+            localStorage.setItem("localQuestions", JSON.stringify(res.questions));
+          }
+          if (typeof res.currentQuestionIndex === "number") {
+            countRef.current = res.currentQuestionIndex;
+            setCurrentQuestionIndex(res.currentQuestionIndex);
+            localStorage.setItem("localcurrentQuestion", String(res.currentQuestionIndex));
+          }
+          if (typeof res.timeLeft === "number") {
+            setTimeLeft(res.timeLeft);
+            localStorage.setItem("localTimerValue", String(res.timeLeft));
+          }
+        }
+      });
+    };
+
+    handleRejoin();
+    socket.on("connect", handleRejoin);
+
+    const handlePlayerJoined = (playerData: any, quizId: string) => {
+      if (quizId === gameId) {
         useGameStore.setState((prev) => {
           const exists = prev.students.some((p) => String(p.userId) === String(playerData.userId));
           const updated = exists
-            ? prev.students.map((p) => String(p.userId) === String(playerData.userId) ? playerData : p)
+            ? prev.students.map((p) => (String(p.userId) === String(playerData.userId) ? playerData : p))
             : [...prev.students, playerData];
           localStorage.setItem("localStudents", JSON.stringify(updated));
           return { students: updated };
         });
       }
-    });
+    };
 
-    // socket.on('player-left', (playerId) => {
-    //   setStudents((current) => current.filter(p => p.name !== playerId));
-    // });
-
-    socket.on('score-update', ({ playerId, newScore },quizId) => {
-      if(quizId === gameId){
-      // console.log("updated score")
+    const handleScoreUpdate = (
+      { playerId, newScore }: { playerId: string | number; newScore: number },
+      quizId?: string
+    ) => {
+      if (!quizId || quizId === gameId) {
         useGameStore.setState((prev) => {
           const updated = prev.students.map((p) =>
             String(p.userId) === String(playerId) ? { ...p, score: newScore } : p
@@ -142,23 +169,25 @@ export default function AdminGame() {
           localStorage.setItem("localStudents", JSON.stringify(updated));
           return { students: updated };
         });
-      
-    }
-    });
+      }
+    };
 
-    socket.on('timer', (time,quizId) => {
-      if(quizId === gameId){
-        // console.log(time);
-        localStorage.setItem("localTimerValue",time+"");
+    const handleTimer = (time: number, quizId: string) => {
+      if (quizId === gameId) {
+        localStorage.setItem("localTimerValue", time + "");
         setTimeLeft(time);
       }
-    });
+    };
+
+    socket.on("player-joined", handlePlayerJoined);
+    socket.on("score-update", handleScoreUpdate);
+    socket.on("timer", handleTimer);
 
     return () => {
-      socket.off('player-joined');
-      socket.off('player-left');
-      socket.off('score-update');
-      socket.off('timer');
+      socket.off("connect", handleRejoin);
+      socket.off("player-joined", handlePlayerJoined);
+      socket.off("score-update", handleScoreUpdate);
+      socket.off("timer", handleTimer);
     };
   }, [socket, gameId]);
 
