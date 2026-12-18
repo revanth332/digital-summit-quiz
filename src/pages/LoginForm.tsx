@@ -68,7 +68,7 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
 
   const onAdminSubmit = (data: z.infer<typeof adminSchema>) => {
     setIsLoading(true);
-    if (data.username === "admin" && data.password === "Miracle@123") {
+    if (data.username === "DSadmin" && data.password === "MiracleDS@2026") {
       localStorage.setItem(
         "userData",
         JSON.stringify({ username: "admin", profilePic: "" })

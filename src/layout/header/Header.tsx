@@ -29,7 +29,10 @@ export default function Header() {
   };
 
   const handleLogout = () => {
-    socket && socket.emit('game-action', { gameId, action: 'end' });
+    if (socket && gameId) {
+      socket.emit('game-action', { gameId, action: 'end' });
+      socket.emit('admin-logout', { gameId });
+    }
     useGameStore.getState().clearState();
     localStorage.clear();
     navigate("/");

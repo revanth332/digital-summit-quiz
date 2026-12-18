@@ -296,6 +296,12 @@ io.on("connection", (socket) => {
     }
   });
 
+  socket.on("admin-logout", ({ gameId }) => {
+    if (!gameId) return;
+    io.to(gameId).emit("admin-logout", gameId);
+    endGame(gameId);
+  });
+
   socket.on("submit-answer", ({ gameId, questionId, answer, playerId }) => {
     const game = quizzes.get(gameId);
     if (!game || game.status !== "playing") return;

@@ -102,12 +102,13 @@ export default function PlayerGame() {
           timeLeft?: number;
           player?: { score: number; rank: number; answeredCurrentQuestion?: boolean };
         }) => {
-          if (!response || !response.success) {
+          if (!response || !response.success || response.gameStatus === "finished") {
             [
               "gameId", "currentPlayerName", "currentPlayerId", "currentLocalQuestion",
               "localTimerVaue", "localSelectedAnswer", "localIsAnswerlocked",
               "localIsLastQuestion", "gameStatus", "gameStarted"
             ].forEach((key) => localStorage.removeItem(key));
+            useGameStore.getState().clearState();
             navigate("/");
             return;
           }
@@ -171,14 +172,24 @@ export default function PlayerGame() {
       }
     };
 
-    const handleEnd = (quizId: string) => {
-      if (quizId === gameId) {
+    const handleGameTerminated = (data?: string | { results?: any }) => {
+      const quizId = typeof data === "string" ? data : undefined;
+      if (!quizId || quizId === gameId) {
         useGameStore.getState().setGameStatus("finished");
-        localStorage.removeItem("currentLocalQuestion");
-        localStorage.removeItem("localTimerVaue");
-        localStorage.removeItem("localSelectedAnswer");
-        localStorage.removeItem("localIsAnswerlocked");
-        localStorage.removeItem("localIsLastQuestion");
+        [
+          "gameId",
+          "currentPlayerName",
+          "currentPlayerId",
+          "currentLocalQuestion",
+          "localTimerVaue",
+          "localSelectedAnswer",
+          "localIsAnswerlocked",
+          "localIsLastQuestion",
+          "gameStatus",
+          "gameStarted",
+        ].forEach((key) => localStorage.removeItem(key));
+        useGameStore.getState().clearState();
+        navigate("/");
       }
     };
 
@@ -236,7 +247,9 @@ export default function PlayerGame() {
     };
 
     socket.on("question", handleQuestion);
-    socket.on("end", handleEnd);
+    socket.on("end", handleGameTerminated);
+    socket.on("game-ended", handleGameTerminated);
+    socket.on("admin-logout", handleGameTerminated);
     socket.on("timer", handleTimer);
     socket.on("game-paused", handleGamePaused);
     socket.on("game-started", handleGameStarted);
@@ -246,7 +259,9 @@ export default function PlayerGame() {
     return () => {
       socket.off("connect", handleRejoin);
       socket.off("question", handleQuestion);
-      socket.off("end", handleEnd);
+      socket.off("end", handleGameTerminated);
+      socket.off("game-ended", handleGameTerminated);
+      socket.off("admin-logout", handleGameTerminated);
       socket.off("timer", handleTimer);
       socket.off("game-paused", handleGamePaused);
       socket.off("game-started", handleGameStarted);
@@ -316,7 +331,7 @@ export default function PlayerGame() {
               <img src={dsLogo} className="w-[75px] md:w-[100px]" alt="" />
             </div>
             <hr></hr>
-            {timeLeft > 0 && (
+            {gameStarted && gameStatus === "playing" && currentQuestion && timeLeft > 0 && (
               <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
                 <div
                   className={`bg-miracle-lightBlue h-2.5 rounded-full transition-all duration-1000 ease-linear`}
@@ -400,7 +415,7 @@ export default function PlayerGame() {
                     <strong>Total Number of Questions:</strong> 10
                   </li>
                   <li>
-                    <strong>Time per Question:</strong> 20 seconds
+                    <strong>Time per Question:</strong> 10 seconds
                   </li>
                   <li>
                     <strong>Scoring Rule:</strong> The faster you answer, the higher your score.

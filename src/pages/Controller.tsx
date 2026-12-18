@@ -261,10 +261,17 @@ export default function Controller() {
       }
     };
 
+    const handleAdminLogout = (quizId: string) => {
+      if (quizId === gameId) {
+        navigate("/");
+      }
+    };
+
     socket.on('player-joined', handlePlayerJoined);
     socket.on('score-update', handleScoreUpdate);
     socket.on("question", handleQuestion);
     socket.on("end", handleEnd);
+    socket.on("admin-logout", handleAdminLogout);
     socket.on("timer", handleTimer);
     socket.on("game-paused", handleGamePaused);
     socket.on("game-started", handleGameStarted);
@@ -277,6 +284,7 @@ export default function Controller() {
       socket.off('score-update', handleScoreUpdate);
       socket.off("question", handleQuestion);
       socket.off("end", handleEnd);
+      socket.off("admin-logout", handleAdminLogout);
       socket.off("timer", handleTimer);
       socket.off("game-paused", handleGamePaused);
       socket.off("game-started", handleGameStarted);
@@ -335,9 +343,11 @@ export default function Controller() {
             </div>
 
             {
-              timeLeft > 0 && <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
-                <div className={`bg-miracle-lightBlue h-2.5 rounded-full transition-all duration-1000 ease-linear`} style={{ width: timeLeft * (10) + "%" }} ></div>
-              </div>
+              gameStarted && useGameStore.getState().gameStatus === "playing" && currentQuestion && timeLeft > 0 && (
+                <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
+                  <div className={`bg-miracle-lightBlue h-2.5 rounded-full transition-all duration-1000 ease-linear`} style={{ width: timeLeft * (10) + "%" }} ></div>
+                </div>
+              )
             }
           </div>
 
