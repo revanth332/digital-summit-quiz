@@ -16,20 +16,26 @@ export default function CreateGame() {
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanGameId = gameId.trim().toUpperCase();
     
-    if (!gameId.trim()) {
-      setError('Please enter a game ID');
+    if (!cleanGameId) {
+      setError('Please enter a Quiz ID');
       return;
     }
 
-    socket && socket.emit('create', { gameId }, (response: { success: boolean, error?: string }) => {
+    if (!/^[A-Z0-9]+$/.test(cleanGameId)) {
+      setError('Quiz ID must contain only uppercase letters and numbers (A-Z, 0-9)');
+      return;
+    }
+
+    socket && socket.emit('create', { gameId: cleanGameId }, (response: { success: boolean, error?: string }) => {
       if (response.success) {
-        useGameStore.getState().setGameId(gameId);
-        localStorage.setItem("gameId",gameId)
+        useGameStore.getState().setGameId(cleanGameId);
+        localStorage.setItem("gameId", cleanGameId);
         setIsAdmin(true);
-        navigate(`/admin/${gameId}`);
+        navigate(`/admin/${cleanGameId}`);
       } else {
-        setError(response.error || 'Failed to join game');
+        setError(response.error || 'Failed to create quiz');
       }
     });
 
@@ -52,12 +58,17 @@ export default function CreateGame() {
               type="text"
               id="gameId"
               value={gameId}
-              onChange={(e) => setGameId(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:border-transparent"
-              placeholder="Enter a unique Quiz ID"
+              onChange={(e) => {
+                const upperOnly = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                setGameId(upperOnly);
+                setError('');
+              }}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:border-transparent uppercase font-mono tracking-wider"
+              placeholder="e.g. QUIZ2025"
+              autoComplete="off"
             />
-            <p className="mt-1 text-sm text-miracle-darkGrey">
-              This ID will be used by students to join Quiz
+            <p className="mt-1 text-xs text-miracle-darkGrey">
+              Only capital letters and numbers are allowed (A-Z, 0-9)
             </p>
           </div>
 

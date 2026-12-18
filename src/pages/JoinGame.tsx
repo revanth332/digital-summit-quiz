@@ -17,10 +17,15 @@ export default function JoinGame() {
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const finalUserName = userName.trim();
-    const finalRoomCode = gameId.trim();
+    const finalRoomCode = gameId.trim().toUpperCase();
 
     if (!finalRoomCode || !finalUserName) {
       setError('Please fill in both Room Code and Username');
+      return;
+    }
+
+    if (!/^[A-Z0-9]+$/.test(finalRoomCode)) {
+      setError('Room Code must contain only uppercase letters and numbers (A-Z, 0-9)');
       return;
     }
 
@@ -79,12 +84,17 @@ export default function JoinGame() {
               id="gameId"
               value={gameId}
               onChange={(e) => {
-                setGameId(e.target.value);
+                const upperOnly = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                setGameId(upperOnly);
                 setError('');
               }}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:border-transparent uppercase"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:border-transparent uppercase font-mono tracking-wider"
               placeholder="Enter Room Code"
+              autoComplete="off"
             />
+            <p className="mt-1 text-xs text-miracle-darkGrey">
+              Only capital letters and numbers (A-Z, 0-9)
+            </p>
           </div>
 
           <div>

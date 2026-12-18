@@ -40,11 +40,13 @@ app.use(express.static(__dirname + '/dist'));
 
 
 const quizzes = new Map();
+const normalizeGameId = (id) => String(id || "").trim().toUpperCase();
 
 io.on("connection", (socket) => {
   console.log("User connected:", socket.id);
 
   socket.on("create-game", ({ gameId, questions }) => {
+    gameId = normalizeGameId(gameId);
     let game = quizzes.get(gameId);
     if (!game) {
       game = {
@@ -73,7 +75,16 @@ io.on("connection", (socket) => {
   });
 
   socket.on("create", ({ gameId }, callback) => {
+    gameId = normalizeGameId(gameId);
     console.log("create room request:", gameId);
+
+    if (!gameId || !/^[A-Z0-9]+$/.test(gameId)) {
+      if (typeof callback === "function") {
+        callback({ success: false, error: "Quiz ID must contain only uppercase letters and numbers" });
+      }
+      return;
+    }
+
     if (quizzes.has(gameId)) {
       callback({ success: false, error: "Quiz Id already exists" });
       return;
@@ -94,6 +105,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("verify-room", (quizId, callback) => {
+    quizId = normalizeGameId(quizId);
     if (quizzes.has(quizId)) {
       socket.join(quizId);
       if (typeof callback === "function") callback({ success: true });
@@ -103,6 +115,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("rejoin-game", ({ gameId, role, playerId }, callback) => {
+    gameId = normalizeGameId(gameId);
     if (!quizzes.has(gameId)) {
       if (typeof callback === "function") {
         callback({ success: false, error: "Quiz not found" });
@@ -169,6 +182,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("question-status", ({ gameId, currentQuestion }, callback) => {
+    gameId = normalizeGameId(gameId);
     const game = quizzes.get(gameId);
     if (!game) {
       callback({ success: false, error: "Quiz not found" });
@@ -184,6 +198,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("getAnswerIndex", ({ gameId, currentQuestion }) => {
+    gameId = normalizeGameId(gameId);
     const game = quizzes.get(gameId);
     if (!game) return;
 
@@ -194,6 +209,13 @@ io.on("connection", (socket) => {
   });
 
   socket.on("join-game", ({ gameId, playerId, playerName, email }, callback) => {
+    gameId = normalizeGameId(gameId);
+
+    if (!gameId || !/^[A-Z0-9]+$/.test(gameId)) {
+      callback({ success: false, error: "Room Code must contain only uppercase letters and numbers" });
+      return;
+    }
+
     const game = quizzes.get(gameId);
 
     if (!game) {
@@ -239,6 +261,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("status", ({ gameId, playerId }, callback) => {
+    gameId = normalizeGameId(gameId);
     if (quizzes.has(gameId)) {
       const quiz = quizzes.get(gameId);
       const player = quiz.players.get(Number(playerId)) || quiz.players.get(playerId) || quiz.players.get(String(playerId));
@@ -260,6 +283,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("game-action", ({ gameId, action }) => {
+    gameId = normalizeGameId(gameId);
     console.log("Game action:", gameId, action);
     const game = quizzes.get(gameId);
     if (!game) return;
@@ -314,12 +338,14 @@ io.on("connection", (socket) => {
   });
 
   socket.on("admin-logout", ({ gameId }) => {
+    gameId = normalizeGameId(gameId);
     if (!gameId) return;
     io.to(gameId).emit("admin-logout", gameId);
     endGame(gameId);
   });
 
   socket.on("submit-answer", ({ gameId, questionId, answer, playerId }) => {
+    gameId = normalizeGameId(gameId);
     const game = quizzes.get(gameId);
     if (!game || game.status !== "playing") return;
 
@@ -391,21 +417,21 @@ io.on("connection", (socket) => {
   // });
 });
 
-async function saveToExcel(quiz,quizId) {
-  const participants = Array.from(quiz.players.values());
-  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxtBL-r33P2hdxjg7SnefuLt-Mk7Eg5NGTabMn-AfHQ8gTS0WkN_mcQpOMXaffyDo42/exec"
-  
-  try {
-      const response = await axios.post(GOOGLE_SCRIPT_URL, {
-          quizId,
-          participants
-      });
-      console.log("data added successfully")
-  } 
-  catch (error) {
-      console.error('Error adding data to spreadsheet:', error);
-  }
-}
+// async function saveToExcel(quiz,quizId) {
+//   const participants = Array.from(quiz.players.values());
+//   const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxtBL-r33P2hdxjg7SnefuLt-Mk7Eg5NGTabMn-AfHQ8gTS0WkN_mcQpOMXaffyDo42/exec"
+//   
+//   try {
+//       const response = await axios.post(GOOGLE_SCRIPT_URL, {
+//           quizId,
+//           participants
+//       });
+//       console.log("data added successfully")
+//   } 
+//   catch (error) {
+//       console.error('Error adding data to spreadsheet:', error);
+//   }
+// }
 
 
 function startQuestion(gameId, type) {
@@ -456,7 +482,7 @@ function endGame(gameId) {
 
   io.to(gameId).emit("end", gameId);
   io.to(gameId).emit("game-ended", { results });
-  saveToExcel(game, gameId);
+  // saveToExcel(game, gameId);
 
   // Retain game state for 60 seconds so finishing players can query status before teardown
   setTimeout(() => {
@@ -574,27 +600,26 @@ app.post("/api/hubble-login", async (req, res) => {
   }
 });
 
-app.get('/push-data', async (req, res) => {
-  const quizId = req.query.quizId;
-  const quiz = quizzes.get(quizId);
-  // const participants = [{name : "revanth",score : 28},{name : "Dharma",score : 78}]
-  const participants = Array.from(quiz.players.values());
-  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw6ydTwmbxRTCdDnhZn___OwHpiIJrDyR2URYMviDNThdbAerUKBC2QyhGJAOFbFC92/exec"
-  
-
-  try {
-      const response = await axios.post(GOOGLE_SCRIPT_URL, {
-          quizId,
-          participants
-      });
-      
-      res.status(201).json(response.data);
-  } 
-  catch (error) {
-      console.error('Error adding data to spreadsheet:', error);
-      res.status(500).json({ error: 'Error adding data to spreadsheet.' });
-  }
-});
+// app.get('/push-data', async (req, res) => {
+//   const quizId = req.query.quizId;
+//   const quiz = quizzes.get(quizId);
+//   // const participants = [{name : "revanth",score : 28},{name : "Dharma",score : 78}]
+//   const participants = Array.from(quiz.players.values());
+//   const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw6ydTwmbxRTCdDnhZn___OwHpiIJrDyR2URYMviDNThdbAerUKBC2QyhGJAOFbFC92/exec"
+//   
+//   try {
+//       const response = await axios.post(GOOGLE_SCRIPT_URL, {
+//           quizId,
+//           participants
+//       });
+//       
+//       res.status(201).json(response.data);
+//   } 
+//   catch (error) {
+//       console.error('Error adding data to spreadsheet:', error);
+//       res.status(500).json({ error: 'Error adding data to spreadsheet.' });
+//   }
+// });
 app.get('*', function (req, res) {
   res.sendFile(
     path.join(__dirname, 'dist/index.html')

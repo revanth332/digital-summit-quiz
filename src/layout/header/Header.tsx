@@ -1,6 +1,6 @@
-import { useState, useContext } from 'react';
+import { useContext } from 'react';
 import logo from '../../assets/miracle.png';
-import { LogOut, Copy, Check } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useGameStore } from "../../store/gameStore";
 import { useNavigate, useLocation } from 'react-router-dom';
 import { SocketContext } from '../../context/SocketContext';
@@ -10,7 +10,6 @@ export default function Header() {
   const location = useLocation();
   const socket = useContext(SocketContext);
   const isAuthenticated = useGameStore((state) => state.isAuthenticated);
-  const [copied, setCopied] = useState(false);
 
   const gameId = localStorage.getItem("gameId");
   const userName = localStorage.getItem("userName") || "Admin";
@@ -20,13 +19,6 @@ export default function Header() {
     location.pathname.startsWith("/admin") ||
     location.pathname.startsWith("/play") ||
     location.pathname.startsWith("/create");
-
-  const handleCopyPin = () => {
-    if (!gameId) return;
-    navigator.clipboard.writeText(gameId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
 
   const handleLogout = () => {
     if (socket && gameId) {
@@ -55,7 +47,7 @@ export default function Header() {
           <div className="hidden sm:block h-6 w-px bg-slate-200" />
           <div className="hidden sm:flex flex-col text-left">
             <span className="text-xs font-bold tracking-wider text-miracle-darkBlue uppercase leading-tight">
-              Quiz Arena
+              Quiz Master
             </span>
             <span className="text-[10px] text-slate-400 font-medium tracking-wide">
               Digital Summit
@@ -63,31 +55,6 @@ export default function Header() {
           </div>
         </button>
       </div>
-
-      {/* Active Game PIN Pill */}
-      {gameId && isGameRoute && (
-        <div
-          onClick={handleCopyPin}
-          title="Click to copy Room PIN"
-          className="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-slate-700 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors shadow-2xs active:scale-95"
-        >
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <span className="text-slate-400 font-normal uppercase tracking-wider text-[10px]">
-            PIN:
-          </span>
-          <span className="font-mono font-bold tracking-wider text-slate-800">
-            {gameId}
-          </span>
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-emerald-600" />
-          ) : (
-            <Copy className="h-3.5 w-3.5 text-slate-400 hover:text-slate-600" />
-          )}
-        </div>
-      )}
 
       {/* Right Actions */}
       <div className="flex items-center gap-2.5 sm:gap-3">

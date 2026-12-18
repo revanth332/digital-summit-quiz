@@ -22,7 +22,10 @@ const adminSchema = z.object({
 // Schema for User Login (Username & Room Code)
 const userSchema = z.object({
   username: z.string().min(1, "Username is required"),
-  roomCode: z.string().min(1, "Room Code is required"),
+  roomCode: z
+    .string()
+    .min(1, "Room Code is required")
+    .regex(/^[A-Z0-9]+$/, "Room Code must contain only uppercase letters and numbers (A-Z, 0-9)"),
 });
 
 interface LoginFormProps {
@@ -98,12 +101,21 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
   // 2) User Login: username: <user fills>, Room Code: <user types>
   const onUserSubmit = (data: z.infer<typeof userSchema>) => {
     const cleanUsername = data.username.trim();
-    const cleanRoomCode = data.roomCode.trim();
+    const cleanRoomCode = data.roomCode.trim().toUpperCase();
 
     if (!cleanUsername || !cleanRoomCode) {
       toast({
         title: "Missing fields",
         description: "Please provide both Username and Room Code.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!/^[A-Z0-9]+$/.test(cleanRoomCode)) {
+      toast({
+        title: "Invalid Room Code",
+        description: "Room Code must contain only uppercase letters and numbers (A-Z, 0-9).",
         variant: "destructive",
       });
       return;
@@ -305,10 +317,18 @@ export default function LoginForm({ adminOnly = false }: LoginFormProps) {
                 <Input
                   id="user-roomCode"
                   placeholder="Enter Room Code"
-                  className="pl-10 text-sm uppercase"
-                  {...registerUser("roomCode")}
+                  className="pl-10 text-sm uppercase font-mono tracking-wider"
+                  {...registerUser("roomCode", {
+                    onChange: (e) => {
+                      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                    },
+                  })}
+                  autoComplete="off"
                 />
               </div>
+              <p className="text-[11px] text-gray-500">
+                Only capital letters and numbers (A-Z, 0-9)
+              </p>
               {userErrors.roomCode && (
                 <p className="text-red-500 text-xs mt-1">
                   {userErrors.roomCode.message}
