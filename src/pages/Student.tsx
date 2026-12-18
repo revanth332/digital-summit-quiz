@@ -6,6 +6,7 @@ import {
   } from "@/components/ui/tooltip"
 
 import { motion} from 'framer-motion';
+import { User } from 'lucide-react';
 
 import {Player} from '../store/gameStore'
 import {formatName} from './AdminGame'
@@ -23,10 +24,8 @@ export default function StudentsList({player} : {player : Player}) {
         >
           <div className="flex items-center gap-3 justify-between">
             <div className='flex items-center'>
-              <div className="rounded-full">
-                <img
-                  src={`https://avatar.iran.liara.run/username?username=${player.name}`}
-                  alt="avatar" width={30}/>
+              <div className="h-8 w-8 rounded-full bg-blue-100 text-miracle-darkBlue flex items-center justify-center flex-shrink-0 border border-blue-200">
+                <User className="h-4 w-4" />
               </div>
               <TooltipProvider>
                 <Tooltip>

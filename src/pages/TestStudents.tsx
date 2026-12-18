@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Player } from '@/store/gameStore'
+import { User } from 'lucide-react'
 
 type Student = {
   id: number
@@ -111,10 +112,9 @@ export default function QuizAdminDashboard({students}:{students : Player []}) {
                   <div className="flex justify-between items-center">
                   
                     <span className="font-semibold flex items-center">
-                      <img
-                        src={`https://avatar.iran.liara.run/username?username=${student.name}`}
-                        alt="avatar" width={30}
-                        className='mr-2'/>
+                      <div className="h-8 w-8 mr-2 rounded-full bg-blue-100 text-miracle-darkBlue flex items-center justify-center flex-shrink-0 border border-blue-200">
+                        <User className="h-4 w-4" />
+                      </div>
                       {student.name}
                     </span>
                     <motion.span

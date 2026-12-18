@@ -2,7 +2,7 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { Card, CardContent } from '@/components/ui/card'
 import { Player } from '@/store/gameStore'
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { User } from 'lucide-react'
 import { formatName } from '@/pages/AdminGame'
 import {
   Tooltip,
@@ -35,18 +35,10 @@ export default function StudentList({students}:{students : Player []}) {
                   <div className="flex justify-between items-center">
                   
                     <span className="font-semibold flex items-center">
-                     <span className=''>
-                     {/* <Skeleton className="w-[30px] h-[30px] mr-2 rounded-full absolute -z-10 top-3" />
-                     <img
-                        src={`https://avatar.iran.liara.run/username?username=${student.name}`}
-                        alt="avatar" width={30}
-                        className='mr-2'/> */}
-                        <Avatar className='h-8 w-8 mr-2'>
-                            <AvatarImage src={`https://avatar.iran.liara.run/username?username=${student.name}`} />
-                            <AvatarFallback></AvatarFallback>
-                        </Avatar>
-                     </span>
-                        <TooltipProvider>
+                      <div className="h-8 w-8 mr-2 rounded-full bg-blue-100 text-miracle-darkBlue flex items-center justify-center flex-shrink-0 border border-blue-200">
+                        <User className="h-4 w-4" />
+                      </div>
+                      <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                       <h3 className="font-medium ml-2 text-miracle-black">{formatName(student.name,20)}</h3>
