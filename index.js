@@ -201,15 +201,32 @@ io.on("connection", (socket) => {
       return;
     }
 
+    const trimmedName = (playerName || "").trim();
+    if (!trimmedName) {
+      callback({ success: false, error: "Player name is required" });
+      return;
+    }
+
     const pId = Number(playerId);
     if (game.players.has(pId) || game.players.has(playerId)) {
-      callback({ success: false, error: "Username already exists" });
+      callback({ success: false, error: "Player session already exists" });
+      return;
+    }
+
+    // Case-insensitive duplicate name check
+    const normalizedName = trimmedName.toLowerCase();
+    const isDuplicate = Array.from(game.players.values()).some(
+      (p) => (p.name || "").trim().toLowerCase() === normalizedName
+    );
+
+    if (isDuplicate) {
+      callback({ success: false, error: "Username already taken" });
       return;
     }
 
     const playerData = {
       userId: pId,
-      name: playerName,
+      name: trimmedName,
       email: email,
       score: 0,
     };
